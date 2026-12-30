@@ -1,111 +1,80 @@
 import OMAStatements.S_mo_47076
 
-open Complex Matrix
+open scoped Matrix.Norms.L2Operator
+open Matrix Complex OMA.S_mo_47076
 
-namespace OMA.Disp
+private noncomputable def ma : Matrix (Fin 3) (Fin 3) ℂ :=
+  !![0, 2 * I, 0; -2 * I, 0, I; 0, -I, 0]
+private noncomputable def mb : Matrix (Fin 3) (Fin 3) ℂ :=
+  !![0, 2 * I, 0; -2 * I, 0, -1 - I; 0, -1 + I, 0]
+private noncomputable def E0 : Matrix (Fin 3) (Fin 3) ℂ :=
+  !![(58/13 : ℂ), 0, ⟨-15/26, -59/26⟩; 0, (469/52 : ℂ), 0;
+     ⟨-15/26, 59/26⟩, 0, (297/52 : ℂ)]
 
-abbrev E := EuclideanSpace ℂ (Fin 3)
-
-noncomputable def φ : Matrix (Fin 3) (Fin 3) ℂ ≃⋆ₐ[ℂ] (E →L[ℂ] E) := Matrix.toEuclideanCLM
-
-noncomputable def ma : Matrix (Fin 3) (Fin 3) ℂ := !![0, 7/10, 0; 7/10, 0, 0; 0, 0, 0]
-noncomputable def mb : Matrix (Fin 3) (Fin 3) ℂ := !![0, -(7/30)*I, 7/10; (7/30)*I, 0, 0; 7/10, 0, 0]
-
-noncomputable def mexp (t : ℝ) (w : ℂ) : Matrix (Fin 3) (Fin 3) ℂ :=
-  (Real.cosh t : ℂ) • (ma*ma+mb*mb) + (Real.sinh t : ℂ) • (w • (ma*mb) + (star w) • (mb*ma))
-
-lemma expr_eq (t : ℝ) (w : ℂ) : OMA.S_mo_47076.expression (φ ma) (φ mb) t w = φ (mexp t w) := by
-  simp [OMA.S_mo_47076.expression, mexp, map_add, map_smul, map_mul]
-
-lemma sa_a : IsSelfAdjoint (φ ma) := by
-  apply IsSelfAdjoint.map
-  ext i j; fin_cases i <;> fin_cases j <;> simp [ma, Matrix.star_apply]
-
-lemma sa_b : IsSelfAdjoint (φ mb) := by
-  apply IsSelfAdjoint.map
-  ext i j; fin_cases i <;> fin_cases j <;> simp [mb, Matrix.star_apply]
-
-noncomputable def mI : Matrix (Fin 3) (Fin 3) ℂ :=
-  !![35525/36000, 0, 0; 0, 22736/36000, 9996/36000*I; 0, -(9996/36000)*I, 18081/36000]
-
-lemma mexp_I : mexp (Real.log (5/4)) I = mI := by
-  have hc : Real.cosh (Real.log (5/4)) = 41/40 := by
+private lemma expr_E0 : expression ma mb (Real.log 2) ⟨-12/13, -5/13⟩ = E0 := by
+  have hc : Real.cosh (Real.log 2) = 5/4 := by
     rw [Real.cosh_eq, Real.exp_neg, Real.exp_log (by norm_num)]; norm_num
-  have hs : Real.sinh (Real.log (5/4)) = 9/40 := by
+  have hs : Real.sinh (Real.log 2) = 3/4 := by
     rw [Real.sinh_eq, Real.exp_neg, Real.exp_log (by norm_num)]; norm_num
-  rw [mexp, hc, hs, mI]
+  rw [expression, hc, hs]
   ext i j; fin_cases i <;> fin_cases j <;>
-    simp [ma, mb, Matrix.mul_apply, Fin.sum_univ_three] <;> ring_nf <;> simp [I_sq] <;> ring_nf
+    simp [ma, mb, E0, Matrix.mul_apply, Fin.sum_univ_three, Complex.ext_iff] <;> norm_num
 
+private lemma E0_bound : ‖E0‖ ≤ 14641/1600 := by
+  rw [Matrix.cstar_norm_def]
+  refine ContinuousLinearMap.opNorm_le_bound _ (by norm_num) fun x => ?_
+  set y := WithLp.ofLp x
+  have h1 : ∑ i, ‖(E0 *ᵥ y) i‖ ^ 2 ≤ (14641/1600 : ℝ) ^ 2 * ∑ i, ‖y i‖ ^ 2 := by
+    simp only [Fin.sum_univ_three, Matrix.mulVec, dotProduct, E0, Complex.sq_norm, Complex.normSq_apply]
+    simp [Matrix.cons_val', Complex.mul_re, Complex.mul_im]
+    set a := (y 0).re; set b := (y 0).im; set c := (y 2).re; set d := (y 2).im
+    nlinarith [sq_nonneg (a - c), sq_nonneg (a + c), sq_nonneg (b - d), sq_nonneg (b + d),
+      sq_nonneg (a - d), sq_nonneg (a + d), sq_nonneg (b - c), sq_nonneg (b + c),
+      sq_nonneg (y 1).re, sq_nonneg (y 1).im]
+  have h2 : ‖Matrix.toEuclideanCLM (n := Fin 3) (𝕜 := ℂ) E0 x‖ ^ 2 ≤ (14641/1600 * ‖x‖) ^ 2 := by
+    rw [EuclideanSpace.norm_sq_eq, mul_pow, EuclideanSpace.norm_sq_eq]; simpa [y] using h1
+  exact (pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) (by norm_num)).mp h2
 
-lemma app (M : Matrix (Fin 3) (Fin 3) ℂ) (x : E) (i : Fin 3) :
-    (φ M x) i = (M *ᵥ (WithLp.ofLp x)) i := by
-  rw [← Matrix.ofLp_toEuclideanCLM]; rfl
+private lemma scale {A : Type} [NonUnitalCStarAlgebra A] (c : ℂ) (a b : A) (t : ℝ) (w : ℂ) :
+    expression (c • a) (c • b) t w = (c ^ 2) • expression a b t w := by
+  simp only [expression, smul_mul_smul_comm, smul_add, smul_smul]
+  congr 1 <;> [ring_nf; (congr 1 <;> ring_nf)]
 
-lemma poly (u v p q r s : ℝ) :
-    (35525/36000)^2 * (u*u+v*v) +
-      ((22736/36000*p - 9996/36000*s)^2 + (22736/36000*q + 9996/36000*r)^2 +
-       ((9996/36000*q + 18081/36000*r)^2 + (-(9996/36000*p) + 18081/36000*s)^2))
-      ≤ u*u+v*v+(p*p+q*q)+(r*r+s*s) := by
-  ring_nf; linarith [sq_nonneg (p + s), sq_nonneg (q - r), sq_nonneg (p - s), sq_nonneg (q + r), mul_self_nonneg u, mul_self_nonneg v,
-    sq_nonneg p, sq_nonneg q, sq_nonneg r, sq_nonneg s, sq_nonneg u, sq_nonneg v]
-
-lemma nsq (z : ℂ) : ‖z‖^2 = z.re*z.re + z.im*z.im := by
-  rw [Complex.sq_norm, Complex.normSq_apply]
-
-lemma upper : ‖φ (mexp (Real.log (5/4)) I)‖ ≤ 1 := by
-  apply ContinuousLinearMap.opNorm_le_bound _ zero_le_one
-  intro x
-  rw [mexp_I, one_mul]
-  have h1 := EuclideanSpace.norm_sq_eq x
-  have h2 := EuclideanSpace.norm_sq_eq (φ mI x)
-  have c0 : (φ mI x) 0 = 35525/36000 * x 0 := by
-    rw [app]; simp [mI, Matrix.mulVec, dotProduct, Fin.sum_univ_three]
-  have c1 : (φ mI x) 1 = 22736/36000 * x 1 + 9996/36000*I * x 2 := by
-    rw [app]; simp [mI, Matrix.mulVec, dotProduct, Fin.sum_univ_three]
-  have c2 : (φ mI x) 2 = -(9996/36000)*I * x 1 + 18081/36000 * x 2 := by
-    rw [app]; simp [mI, Matrix.mulVec, dotProduct, Fin.sum_univ_three]
-  rw [Fin.sum_univ_three, c0, c1, c2] at h2
-  rw [Fin.sum_univ_three] at h1
-  rw [nsq, nsq, nsq] at h1 h2
-  simp only [Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im, Complex.I_re,
-    Complex.I_im, Complex.neg_re, Complex.neg_im, Complex.div_ofNat_re, Complex.div_ofNat_im,
-    Complex.ofReal_re, Complex.ofReal_im] at h2
-  norm_num at h2
-  have hx := norm_nonneg x
-  have hy := norm_nonneg (φ mI x)
-  have key : ‖φ mI x‖ ^ 2 ≤ ‖x‖ ^ 2 := by
-    rw [h1, h2]
-    have := poly (x 0).re (x 0).im (x 1).re (x 1).im (x 2).re (x 2).im
-    nlinarith [this]
-  nlinarith
-
-lemma m00 (t : ℝ) (w : ℂ) (hw : w = 1 ∨ w = -1) : mexp t w 0 0 = (931/900 : ℂ) * (Real.cosh t : ℂ) := by
-  rcases hw with rfl | rfl <;>
-    simp [mexp, ma, mb, Matrix.mul_apply, Fin.sum_univ_three] <;> ring_nf <;> simp [I_sq] <;> ring_nf
-
-lemma lower (t : ℝ) (w : ℂ) (hw : w = 1 ∨ w = -1) : 1 < ‖φ (mexp t w)‖ := by
-  have h1 : (φ (mexp t w) (EuclideanSpace.single 0 1)) 0 = mexp t w 0 0 := by
-    rw [app, EuclideanSpace.ofLp_single]; simp [Matrix.mulVec, dotProduct, Fin.sum_univ_three]
-  have h2 := PiLp.norm_apply_le (φ (mexp t w) (EuclideanSpace.single 0 1)) 0
-  have h3 := (φ (mexp t w)).le_opNorm (EuclideanSpace.single 0 1)
-  rw [EuclideanSpace.norm_single, norm_one, mul_one] at h3
-  rw [h1, m00 t w hw, norm_mul] at h2
-  have hc := Real.one_le_cosh t
-  have h4 : ‖((Real.cosh t : ℝ) : ℂ)‖ = Real.cosh t := by
-    rw [Complex.norm_real, Real.norm_eq_abs, abs_of_pos (Real.cosh_pos t)]
-  rw [h4] at h2
-  have h5 : ‖(931/900 : ℂ)‖ = 931/900 := by
-    rw [show (931/900 : ℂ) = ((931/900 : ℝ) : ℂ) by push_cast; rfl, Complex.norm_real]; norm_num
-  rw [h5] at h2
-  nlinarith
-
-end OMA.Disp
+private lemma lower (t σ : ℝ) (hσ : σ = 1 ∨ σ = -1) :
+    14641 / 1600 < ‖expression ma mb t (σ : ℂ)‖ := by
+  have h3 : |Real.sinh t| < Real.cosh t := by
+    rw [abs_lt]; constructor <;> nlinarith [Real.sinh_lt_cosh t, Real.cosh_pos t, Real.cosh_sq t]
+  have hpos : 0 < 11 * Real.cosh t + σ * 6 * Real.sinh t := by
+    rcases hσ with rfl | rfl <;> rw [abs_lt] at h3 <;> nlinarith
+  have hs2 : σ ^ 2 = 1 := by rcases hσ with rfl | rfl <;> norm_num
+  have hlt : 14641 / 1600 < |11 * Real.cosh t + σ * 6 * Real.sinh t| := by
+    rw [abs_of_pos hpos]; nlinarith [Real.cosh_sq t, sq_nonneg (6 * Real.cosh t + σ * 11 * Real.sinh t)]
+  have h11 : (expression ma mb t (σ : ℂ)) 1 1 = ((11 * Real.cosh t + σ * 6 * Real.sinh t : ℝ) : ℂ) := by
+    simp [expression, ma, mb, Matrix.mul_apply, Fin.sum_univ_three, Complex.conj_ofReal]
+    ring_nf; simp [Complex.I_sq]; ring
+  have hle : ‖(expression ma mb t (σ : ℂ)) 1 1‖ ≤ ‖expression ma mb t (σ : ℂ)‖ := by
+    have h := Matrix.l2_opNorm_mulVec (expression ma mb t (σ : ℂ)) (EuclideanSpace.single 1 1)
+    rw [EuclideanSpace.norm_single, norm_one, mul_one] at h
+    exact (le_of_eq (by simp)).trans ((PiLp.norm_apply_le _ 1).trans h)
+  rw [h11, Complex.norm_real, Real.norm_eq_abs] at hle
+  exact hlt.trans_le hle
 
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_47076.main) := by
   intro h
-  obtain ⟨t, w, hw, hn⟩ := h _ (OMA.Disp.φ OMA.Disp.ma) (OMA.Disp.φ OMA.Disp.mb)
-    OMA.Disp.sa_a OMA.Disp.sa_b
-    ⟨Real.log (5/4), Complex.I, by simp, by rw [OMA.Disp.expr_eq]; exact OMA.Disp.upper⟩
-  rw [OMA.Disp.expr_eq] at hn
-  exact absurd hn (not_le.mpr (OMA.Disp.lower t w hw))
+  have hw0 : ‖(⟨-12/13, -5/13⟩ : ℂ)‖ = 1 := by
+    have : ‖(⟨-12/13, -5/13⟩ : ℂ)‖ ^ 2 = 1 := by rw [Complex.sq_norm, Complex.normSq_apply]; norm_num
+    nlinarith [norm_nonneg (⟨-12/13, -5/13⟩ : ℂ)]
+  have hc : ‖((40/121 : ℝ) : ℂ) ^ 2‖ = 1600/14641 := by
+    rw [norm_pow, Complex.norm_real, Real.norm_eq_abs]; norm_num
+  have hsc : IsSelfAdjoint ((40/121 : ℝ) : ℂ) := by
+    rw [IsSelfAdjoint, Complex.star_def, Complex.conj_ofReal]
+  have hsa : IsSelfAdjoint ma := by
+    rw [IsSelfAdjoint, Matrix.star_eq_conjTranspose]; ext i j; fin_cases i <;> fin_cases j <;> simp [ma]
+  have hsb : IsSelfAdjoint mb := by
+    rw [IsSelfAdjoint, Matrix.star_eq_conjTranspose]; ext i j; fin_cases i <;> fin_cases j <;> simp [mb] <;> ring
+  obtain ⟨t, w, hw, hle⟩ := h (Matrix (Fin 3) (Fin 3) ℂ) _ _ (hsc.smul hsa) (hsc.smul hsb)
+    ⟨Real.log 2, ⟨-12/13, -5/13⟩, hw0, by rw [scale, norm_smul, hc, expr_E0]; nlinarith [E0_bound]⟩
+  rw [scale, norm_smul, hc] at hle
+  rcases hw with rfl | rfl
+  · have := lower t 1 (Or.inl rfl); push_cast at this; nlinarith
+  · have := lower t (-1) (Or.inr rfl); push_cast at this; nlinarith

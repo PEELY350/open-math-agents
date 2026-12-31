@@ -1,0 +1,6 @@
+{
+ "problem": "dissipation-coherence-uniform-fewer-32-states",
+ "value": 21,
+ "by": "PEELY350",
+ "notes": "value = number of states. 21 states, 22 two-way links (theta graph Theta(7,7,8)), uniform (every column of Q sums to 0 exactly, so pi_i = 1/21; common denominator lcm = 20000), R = sigma*gamma/omega^2 = 0.999674967241932..., omega/gamma = 1.00003561586... The published record is 32 states (T. Newton 2026, doi:10.5281/zenodo.25101245); open PR #393617 reports a 22-state, 35-link uniform oscillator. First published in this pull request."
+}
